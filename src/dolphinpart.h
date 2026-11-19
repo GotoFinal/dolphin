@@ -16,6 +16,7 @@ class DolphinNewFileMenu;
 class DolphinViewActionHandler;
 class QActionGroup;
 class KFileItemList;
+class KFileItemListProperties;
 class KFileItem;
 class DolphinPartBrowserExtension;
 class DolphinRemoteEncoding;
@@ -237,6 +238,12 @@ private:
     void openSelectionDialog(const QString &title, const QString &text, bool selectItems);
     QString urlToLocalFilePath(const QUrl &url);
     QString localFilePathOrHome() const;
+
+    /**
+     * @return The capabilities of \a items. They are taken from the view
+     *         if \a items are its selected items.
+     */
+    KFileItemListProperties selectionProperties(const KFileItemList &items) const;
 
 private:
     DolphinView *m_view;

@@ -248,7 +248,7 @@ void DolphinPart::slotSelectionChanged(const KFileItemList &selection)
 
         // TODO share this code with DolphinMainWindow::updateEditActions (and the desktop code)
         // in libkonq
-        KFileItemListProperties capabilities(selection);
+        const KFileItemListProperties capabilities = selectionProperties(selection);
         const bool enableMoveToTrash = capabilities.isLocal() && capabilities.supportsMoving();
 
         renameAction->setEnabled(capabilities.supportsMoving());
@@ -260,6 +260,16 @@ void DolphinPart::slotSelectionChanged(const KFileItemList &selection)
         Q_EMIT m_extension->enableAction("cut", capabilities.supportsMoving());
         Q_EMIT m_extension->enableAction("copy", true);
     }
+}
+
+KFileItemListProperties DolphinPart::selectionProperties(const KFileItemList &items) const
+{
+    // The view only determines the capabilities of its selection once, which matters
+    // for big selections because every item is checked on disk.
+    if (m_view->selectedItems() == items) {
+        return m_view->selectedItemsProperties();
+    }
+    return KFileItemListProperties(items);
 }
 
 void DolphinPart::updatePasteAction()
@@ -388,7 +398,7 @@ void DolphinPart::slotOpenContextMenu(const QPoint &pos, const KFileItem &_item,
         items = selectedItems;
     }
 
-    KFileItemListProperties capabilities(items);
+    const KFileItemListProperties capabilities = selectionProperties(items);
 
     KParts::NavigationExtension::ActionGroupMap actionGroups;
     QList<QAction *> editActions;

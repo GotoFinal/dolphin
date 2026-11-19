@@ -333,6 +333,16 @@ KFileItemModel::KFileItemModel(QObject *parent)
     , m_expandedDirs()
     , m_urlsToExpand()
 {
+    // Connected before anybody else can be, so that every other slot already sees the new revision.
+    const auto increaseRevision = [this]() {
+        ++m_revision;
+    };
+    connect(this, &KFileItemModel::itemsInserted, this, increaseRevision);
+    connect(this, &KFileItemModel::itemsRemoved, this, increaseRevision);
+    connect(this, &KFileItemModel::itemsMoved, this, increaseRevision);
+    connect(this, &KFileItemModel::itemsChanged, this, increaseRevision);
+    connect(this, &KFileItemModel::directoryLoadingCompleted, this, increaseRevision);
+
     m_collator.setNumericMode(true);
 
     loadSortingSettings();
@@ -533,6 +543,11 @@ void KFileItemModel::setSortHiddenLast(bool hiddenLast)
 bool KFileItemModel::sortHiddenLast() const
 {
     return m_sortHiddenLast;
+}
+
+quint64 KFileItemModel::revision() const
+{
+    return m_revision;
 }
 
 void KFileItemModel::setShowTrashMime(bool showTrashMime)

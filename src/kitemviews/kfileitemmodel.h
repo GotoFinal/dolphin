@@ -223,6 +223,13 @@ public:
     /** set to true to hide application/x-trash files */
     void setShowTrashMime(bool show);
 
+    /**
+     * @return A number that changes whenever items are inserted, removed, moved or
+     *         changed and when a folder has been loaded. When it is the same as before,
+     *         fileItem() returns the same items for the same indexes as before.
+     */
+    quint64 revision() const;
+
 Q_SIGNALS:
     /**
      * Is emitted if the loading of a directory has been started. It is
@@ -571,6 +578,7 @@ private:
 
 private:
     KDirLister *m_dirLister = nullptr;
+    quint64 m_revision = 0;
 
     QCollator m_collator;
     bool m_naturalSorting;

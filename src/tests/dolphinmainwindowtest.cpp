@@ -118,6 +118,7 @@ private Q_SLOTS:
     void testARestoredTabReopensItsColumnsWithAModePerFolder();
     void testTheSelectionModeBarFollowsAViewOfAnotherMode();
     void testTheSecondViewOfASplitReportsARedirectionAsTheFirst();
+    void testSelectedItemsCache();
     void cleanupTestCase();
 
 private:
@@ -2776,6 +2777,94 @@ void DolphinMainWindowTest::testTheSecondViewOfASplitReportsARedirectionAsTheFir
     const int reportsInTheFirstView = reportsOfARedirection(page->primaryViewContainer(), QStringLiteral("first"));
     QVERIFY(reportsInTheFirstView > 0);
     QCOMPARE(reportsOfARedirection(page->secondaryViewContainer(), QStringLiteral("second")), reportsInTheFirstView);
+}
+
+/**
+ * DolphinView caches the selected items and their capabilities. Make sure that the
+ * cache never reports something else than what is selected in the model right now.
+ */
+void DolphinMainWindowTest::testSelectedItemsCache()
+{
+    QScopedPointer<TestDir> testDir{new TestDir()};
+    testDir->createFiles({"a", "b", "c", "d"});
+    m_mainWindow->openDirectories({testDir->url()}, false);
+    m_mainWindow->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_mainWindow.data()));
+
+    DolphinView *view = m_mainWindow->activeViewContainer()->view();
+    QTRY_COMPARE(view->itemsCount(), 4);
+    KItemListSelectionManager *selectionManager = view->m_container->controller()->selectionManager();
+
+    const auto names = [](const KFileItemList &items) {
+        QStringList names;
+        for (const KFileItem &item : items) {
+            names << item.name();
+        }
+        return names;
+    };
+
+    QVERIFY(view->selectedItems().isEmpty());
+    QVERIFY(view->selectedItemsProperties().items().isEmpty());
+
+    view->selectAll();
+    const KFileItemList allItems = view->selectedItems();
+    QCOMPARE(names(allItems), QStringList({"a", "b", "c", "d"}));
+    // Nothing changed: the list and the capabilities are not determined again.
+    QCOMPARE(view->selectedItems().constData(), allItems.constData());
+    QCOMPARE(view->selectedItemsProperties().items().constData(), allItems.constData());
+    QVERIFY(view->selectedItemsProperties().isFile());
+
+    // The selection changes.
+    selectionManager->setSelected(0, 1, KItemListSelectionManager::Deselect);
+    QCOMPARE(names(view->selectedItems()), QStringList({"b", "c", "d"}));
+    QCOMPARE(names(view->selectedItemsProperties().items()), QStringList({"b", "c", "d"}));
+
+    // The items are moved but the selected indexes stay the same.
+    view->selectAll();
+    QCOMPARE(names(view->selectedItems()), QStringList({"a", "b", "c", "d"}));
+    // (The model is sorted directly so that the view properties, which other tests rely on, are left alone.)
+    view->m_model->setSortOrder(Qt::DescendingOrder);
+    QCOMPARE(names(view->selectedItems()), QStringList({"d", "c", "b", "a"}));
+    QCOMPARE(names(view->selectedItemsProperties().items()), QStringList({"d", "c", "b", "a"}));
+    view->m_model->setSortOrder(Qt::AscendingOrder);
+    QCOMPARE(names(view->selectedItems()), QStringList({"a", "b", "c", "d"}));
+
+    // A selected item is refreshed: neither the selected indexes nor the order of the items change.
+    // The changes of the folder are picked up by the model on its own; reloading it would clear the selection.
+    QVERIFY(view->selectedItems().at(2).size() != KIO::filesize_t(1000));
+    testDir->createFile("c", QByteArray(1000, 'c'));
+    QTRY_COMPARE(view->m_model->fileItem(2).size(), KIO::filesize_t(1000));
+    QCOMPARE(names(view->selectedItems()), QStringList({"a", "b", "c", "d"}));
+    QCOMPARE(view->selectedItems().at(2).size(), KIO::filesize_t(1000));
+    QCOMPARE(view->selectedItemsProperties().items().at(2).size(), KIO::filesize_t(1000));
+
+    // An item is inserted in front of the selected ones.
+    selectionManager->clearSelection();
+    selectionManager->setSelected(1, 3);
+    QCOMPARE(names(view->selectedItems()), QStringList({"b", "c", "d"}));
+    const KFileItem *itemsOfProperties = view->selectedItemsProperties().items().constData();
+    testDir->createFile("a2");
+    QTRY_COMPARE(view->itemsCount(), 5);
+    QCOMPARE(selectionManager->selectedItems().first(), 2);
+    QCOMPARE(names(view->selectedItems()), QStringList({"b", "c", "d"}));
+    QCOMPARE(names(view->selectedItemsProperties().items()), QStringList({"b", "c", "d"}));
+    // Only the indexes of the selected items changed: their capabilities are not determined again.
+    QCOMPARE(view->selectedItemsProperties().items().constData(), itemsOfProperties);
+
+    // Selected and unselected items are removed.
+    testDir->removeFiles({"a", "c"});
+    QTRY_COMPARE(view->itemsCount(), 3);
+    QCOMPARE(names(view->selectedItems()), QStringList({"b", "d"}));
+    QCOMPARE(names(view->selectedItemsProperties().items()), QStringList({"b", "d"}));
+
+    // The kind of the selected items changes without the selection changing.
+    QVERIFY(view->selectedItemsProperties().isFile());
+    testDir->removeFile("b");
+    testDir->createDir("b");
+    QTRY_VERIFY(view->m_model->fileItem(view->m_model->index(QUrl(testDir->url().toString() + "/b"))).isDir());
+    QCOMPARE(view->selectedItemsCount(), view->selectedItems().count());
+    QCOMPARE(view->selectedItemsProperties().items(), view->selectedItems());
+    QVERIFY(!view->selectedItemsProperties().isFile() || !names(view->selectedItems()).contains("b"));
 }
 
 void DolphinMainWindowTest::cleanupTestCase()

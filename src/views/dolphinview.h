@@ -10,11 +10,13 @@
 
 #include "dolphin_export.h"
 #include "dolphintabwidget.h"
+#include "kitemviews/kitemset.h"
 #include "kitemviews/private/kfileitemmodelfilter.h"
 #include "tooltips/tooltipmanager.h"
 
 #include "config-dolphin.h"
 #include <KFileItem>
+#include <KFileItemListProperties>
 #include <KIO/StatJob>
 #include <kio/fileundomanager.h>
 #include <kparts/part.h>
@@ -34,7 +36,6 @@ class KFileItemModel;
 class KItemListContainer;
 class KItemListController;
 class KItemModelBase;
-class KItemSet;
 class ToolTipManager;
 class KItemListSelectionManager;
 class VersionControlObserver;
@@ -168,8 +169,21 @@ public:
     /**
      * Returns the selected items. The list is empty if no item has been
      * selected.
+     *
+     * The list is only built once per selection: it is cached until the
+     * selection or the model changes, so calling this repeatedly is cheap.
      */
     KFileItemList selectedItems() const;
+
+    /**
+     * Returns the capabilities of the selected items.
+     *
+     * Determining them is expensive for big selections (KFileItemListProperties
+     * asks the file system about every item), so they are only determined once
+     * per selection and shared by everybody who needs them: the result is
+     * cached until other items are selected or the selected items change.
+     */
+    KFileItemListProperties selectedItemsProperties() const;
 
     /**
      * Returns the number of selected items (this is faster than
@@ -1155,6 +1169,38 @@ private:
     ToolTipManager *m_toolTipManager;
 
     QTimer *m_selectionChangedTimer;
+
+    /**
+     * Cache for selectedItems() and selectedItemsProperties().
+     *
+     * \a items is valid as long as the active selection manager still reports
+     * \a indexes as selected and the active model is still \a model, at
+     * \a modelRevision (see KFileItemModel::revision()). The columns view
+     * changes the active model when another column becomes active.
+     *
+     * \a properties are valid as long as they were determined for the items
+     * that are selected now (see isSameSelection()), no matter if the indexes
+     * of those items changed in the meantime, and as long as the folder is
+     * as writable as it was (\a folderWritable), because that decides if its
+     * items can be moved or deleted. \a propertiesMatchItems tells if this is
+     * known to be the case for \a items.
+     */
+    struct SelectionCache {
+        QPointer<const KFileItemModel> model;
+        quint64 modelRevision = 0;
+        KItemSet indexes;
+        std::optional<KFileItemList> items;
+        std::optional<KFileItemListProperties> properties;
+        bool folderWritable = false;
+        bool propertiesMatchItems = false;
+    };
+    mutable SelectionCache m_selectionCache;
+
+    /**
+     * @return True if \a a and \a b are the same files and folders in the
+     *         same order and if nothing that is known about them differs.
+     */
+    static bool isSameSelection(const KFileItemList &a, const KFileItemList &b);
 
     QUrl m_currentItemUrl; // Used for making the view to remember the current URL after F5
     bool m_scrollToCurrentItem; // Used for marking we need to scroll to current item or not

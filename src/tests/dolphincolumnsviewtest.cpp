@@ -108,6 +108,7 @@ private Q_SLOTS:
     void testColumnIsNeverWiderThanTheViewport();
 
     void testSelectionMatchesActiveColumn();
+    void testTheSelectedItemsFollowTheActiveColumn();
     void testModelMatchesActiveColumn();
 
     void testEmptyDirectory();
@@ -990,6 +991,29 @@ void DolphinColumnsViewTest::testSelectionMatchesActiveColumn()
 
     KFileItemList selected = m_view->selectedItems();
     QCOMPARE(selected.count(), 1);
+}
+
+void DolphinColumnsViewTest::testTheSelectedItemsFollowTheActiveColumn()
+{
+    // alpha and alpha-child both have the index 0, so only the column tells the selections apart.
+    activateColumn(0);
+    selectItemInColumn(0, "alpha");
+    QCOMPARE(m_view->selectedItems().count(), 1);
+    QCOMPARE(m_view->selectedItems().first().name(), QStringLiteral("alpha"));
+
+    navigateRight();
+    QCOMPARE(m_view->activeColumnIndex(), 1);
+    QTRY_VERIFY(m_view->columnAt(1)->controller()->selectionManager()->hasSelection());
+    const KFileItemList childSelection = m_view->selectedItems();
+    QCOMPARE(childSelection.count(), 1);
+    QCOMPARE(childSelection.first().name(), QStringLiteral("alpha-child"));
+    QCOMPARE(m_view->selectedItemsProperties().items(), childSelection);
+    QVERIFY(!m_view->selectedItemsProperties().isFile());
+
+    activateColumn(0);
+    QCOMPARE(m_view->selectedItems().count(), 1);
+    QCOMPARE(m_view->selectedItems().first().name(), QStringLiteral("alpha"));
+    QCOMPARE(m_view->selectedItemsProperties().items(), m_view->selectedItems());
 }
 
 void DolphinColumnsViewTest::testModelMatchesActiveColumn()

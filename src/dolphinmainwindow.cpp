@@ -2660,9 +2660,10 @@ void DolphinMainWindow::setupFileItemActions()
 
 void DolphinMainWindow::updateFileAndEditActions()
 {
-    const KFileItemList list = m_activeViewContainer->view()->selectedItems();
+    const DolphinView *view = m_activeViewContainer->view();
+    const KFileItemList list = view->selectedItems();
     const KActionCollection *col = actionCollection();
-    KFileItemListProperties capabilitiesSource(list);
+    const KFileItemListProperties capabilitiesSource = view->selectedItemsProperties();
 
     QAction *renameAction = col->action(KStandardAction::name(KStandardAction::RenameFile));
     QAction *moveToTrashAction = col->action(KStandardAction::name(KStandardAction::MoveToTrash));

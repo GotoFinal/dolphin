@@ -487,7 +487,14 @@ QAction *DolphinContextMenu::createPasteAction()
 KFileItemListProperties &DolphinContextMenu::selectedItemsProperties() const
 {
     if (!m_selectedItemsProperties) {
-        m_selectedItemsProperties = new KFileItemListProperties(m_selectedItems);
+        // The view has usually determined the capabilities of its selection already. Doing
+        // that again is expensive for big selections because every item is checked on disk.
+        const DolphinView *view = m_mainWindow->activeViewContainer()->view();
+        if (view->selectedItems() == m_selectedItems) {
+            m_selectedItemsProperties = new KFileItemListProperties(view->selectedItemsProperties());
+        } else {
+            m_selectedItemsProperties = new KFileItemListProperties(m_selectedItems);
+        }
     }
     return *m_selectedItemsProperties;
 }

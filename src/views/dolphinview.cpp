@@ -473,13 +473,55 @@ KFileItemList DolphinView::selectedItems() const
     auto *selectionManager = activeSelectionManager();
     auto *model = activeModel();
 
-    KFileItemList selectedItems;
-    const auto items = selectionManager->selectedItems();
-    selectedItems.reserve(items.count());
-    for (int index : items) {
-        selectedItems.append(model->fileItem(index));
+    const KItemSet indexes = selectionManager->selectedItems();
+    if (!m_selectionCache.items || m_selectionCache.model != model || m_selectionCache.modelRevision != model->revision()
+        || m_selectionCache.indexes != indexes) {
+        KFileItemList selectedItems;
+        selectedItems.reserve(indexes.count());
+        for (int index : indexes) {
+            selectedItems.append(model->fileItem(index));
+        }
+        m_selectionCache.model = model;
+        m_selectionCache.modelRevision = model->revision();
+        m_selectionCache.indexes = indexes;
+        m_selectionCache.items = selectedItems;
+        m_selectionCache.propertiesMatchItems = false;
     }
-    return selectedItems;
+    return *m_selectionCache.items;
+}
+
+KFileItemListProperties DolphinView::selectedItemsProperties() const
+{
+    const KFileItemList items = selectedItems();
+    // Determining the capabilities is the expensive part. They are kept if the model changed
+    // without changing the selected items, e.g. because an item was added in front of them
+    // or because the size of a folder or a preview has been determined.
+    if (!m_selectionCache.propertiesMatchItems) {
+        const bool folderWritable = activeModel()->rootItem().isWritable();
+        if (!m_selectionCache.properties || m_selectionCache.folderWritable != folderWritable
+            || !isSameSelection(m_selectionCache.properties->items(), items)) {
+            m_selectionCache.properties = KFileItemListProperties(items);
+            m_selectionCache.folderWritable = folderWritable;
+        }
+        m_selectionCache.propertiesMatchItems = true;
+    }
+    return *m_selectionCache.properties;
+}
+
+bool DolphinView::isSameSelection(const KFileItemList &a, const KFileItemList &b)
+{
+    if (a.size() != b.size()) {
+        return false;
+    }
+    if (a.constData() == b.constData()) {
+        // The lists share their data, which is the usual case.
+        return true;
+    }
+    // KFileItem::operator==() only compares the URLs, KFileItem::cmp() what is known about the items
+    // (their size, time, permissions, owner, ...) but not their URLs.
+    return std::equal(a.cbegin(), a.cend(), b.cbegin(), [](const KFileItem &itemA, const KFileItem &itemB) {
+        return itemA == itemB && itemA.cmp(itemB);
+    });
 }
 
 std::optional<KFileItem> DolphinView::firstSelectedItem() const
