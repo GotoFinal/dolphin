@@ -120,6 +120,7 @@ private Q_SLOTS:
     void testTheSelectionModeBarFollowsAViewOfAnotherMode();
     void testTheSecondViewOfASplitReportsARedirectionAsTheFirst();
     void testSelectedItemsCache();
+    void testSelectionChangedIsEmittedOncePerChange();
     void testServiceMenuShortcutUsesCurrentSelection();
     void cleanupTestCase();
 
@@ -2867,6 +2868,62 @@ void DolphinMainWindowTest::testSelectedItemsCache()
     QCOMPARE(view->selectedItemsCount(), view->selectedItems().count());
     QCOMPARE(view->selectedItemsProperties().items(), view->selectedItems());
     QVERIFY(!view->selectedItemsProperties().isFile() || !names(view->selectedItems()).contains("b"));
+}
+
+/**
+ * One change of the selection is announced once by the view, and nothing is announced if
+ * the selected items stay the same.
+ */
+void DolphinMainWindowTest::testSelectionChangedIsEmittedOncePerChange()
+{
+    QScopedPointer<TestDir> testDir{new TestDir()};
+    testDir->createFiles({"b", "c", "d", "e"});
+    m_mainWindow->openDirectories({testDir->url()}, false);
+    m_mainWindow->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_mainWindow.data()));
+    m_mainWindow->windowHandle()->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(m_mainWindow.data()));
+
+    DolphinView *view = m_mainWindow->activeViewContainer()->view();
+    QTRY_COMPARE(view->itemsCount(), 4);
+    KItemListSelectionManager *selectionManager = view->m_container->controller()->selectionManager();
+    QSignalSpy selectionChangedSpy(view, &DolphinView::selectionChanged);
+    QSignalSpy indexesChangedSpy(selectionManager, &KItemListSelectionManager::selectionChanged);
+
+    // Select everything with the shortcut of the "Select All" action.
+    view->m_container->setFocus();
+    QTest::keyClick(QApplication::activeWindow(), Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(view->selectedItemsCount(), 4);
+    QVERIFY(selectionChangedSpy.wait());
+    QTRY_VERIFY(!view->m_selectionChangedTimer->isActive());
+    QCOMPARE(selectionChangedSpy.count(), 1);
+    QCOMPARE(selectionChangedSpy.constLast().constFirst().value<KFileItemList>().count(), 4);
+    QCOMPARE(indexesChangedSpy.count(), 1);
+
+    // Selecting everything again does not change anything.
+    QTest::keyClick(QApplication::activeWindow(), Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(indexesChangedSpy.count(), 1);
+    QVERIFY(!view->m_selectionChangedTimer->isActive());
+
+    // A file is created in front of the selected ones: they get other indexes but are still the same items.
+    testDir->createFile("a");
+    QTRY_COMPARE(view->itemsCount(), 5);
+    QCOMPARE(selectionManager->selectedItems().first(), 1);
+    QCOMPARE(indexesChangedSpy.count(), 2);
+    QTRY_VERIFY(!view->m_selectionChangedTimer->isActive());
+    QCOMPARE(selectionChangedSpy.count(), 1);
+
+    // A selected file is removed: that is a change of the selection.
+    testDir->removeFile("d");
+    QTRY_COMPARE(selectionChangedSpy.count(), 2);
+    QCOMPARE(selectionChangedSpy.constLast().constFirst().value<KFileItemList>().count(), 3);
+
+    // The selection is changed and changed back before it has been announced.
+    selectionManager->setSelected(0, 1);
+    selectionManager->setSelected(0, 1, KItemListSelectionManager::Deselect);
+    QVERIFY(view->m_selectionChangedTimer->isActive());
+    QTRY_VERIFY(!view->m_selectionChangedTimer->isActive());
+    QCOMPARE(selectionChangedSpy.count(), 2);
 }
 
 /**

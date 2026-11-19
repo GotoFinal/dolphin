@@ -873,6 +873,7 @@ void DolphinView::setUrl(const QUrl &url)
     clearSelection();
 
     m_url = url;
+    m_lastEmittedSelection.reset();
 
     // The new folder is not writable until its listing completes in slotDirectoryLoadingCompleted().
     // A refresh of the same folder keeps its state.
@@ -1166,6 +1167,8 @@ KItemListContainer *DolphinView::itemListContainer() const
 void DolphinView::updateUrl(const QUrl &url)
 {
     m_url = url;
+    // Whoever follows urlChanged() may forget the selection, so the next one is announced even if it is the same.
+    m_lastEmittedSelection.reset();
 }
 
 void DolphinView::updatePalette()
@@ -1807,7 +1810,15 @@ void DolphinView::slotSelectionChanged(const KItemSet &current, const KItemSet &
 void DolphinView::emitSelectionChangedSignal()
 {
     m_selectionChangedTimer->stop();
-    Q_EMIT selectionChanged(selectedItems());
+
+    // The selection manager also reports a change if only the indexes of the selected items
+    // changed, e.g. because a file was created in front of them. Nobody has to react to that.
+    const KFileItemList selection = selectedItems();
+    if (m_lastEmittedSelection && isSameSelection(selection, *m_lastEmittedSelection)) {
+        return;
+    }
+    m_lastEmittedSelection = selection;
+    Q_EMIT selectionChanged(selection);
 }
 
 void DolphinView::scheduleSelectionChangedSignal()

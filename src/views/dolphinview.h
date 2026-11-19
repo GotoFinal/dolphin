@@ -946,6 +946,8 @@ private Q_SLOTS:
     /**
      * Is called by emitDelayedSelectionChangedSignal() and emits the
      * signal \a selectionChanged() with all selected file items as parameter.
+     * Nothing is emitted if the selected items are still the ones the signal
+     * has been emitted with the last time.
      */
     void emitSelectionChangedSignal();
 
@@ -1195,6 +1197,9 @@ private:
         bool propertiesMatchItems = false;
     };
     mutable SelectionCache m_selectionCache;
+
+    /// The items the signal selectionChanged() has been emitted with the last time, unset when the url changed since.
+    std::optional<KFileItemList> m_lastEmittedSelection;
 
     /**
      * @return True if \a a and \a b are the same files and folders in the
