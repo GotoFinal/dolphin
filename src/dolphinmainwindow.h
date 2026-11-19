@@ -708,6 +708,14 @@ private:
      */
     void setupFileItemActions();
 
+    /**
+     * Tells the KFileItemActions instance which items its actions are about: the
+     * selected items of the active view, or its folder if nothing is selected.
+     * This is only done when an action is about to run because KFileItemActions
+     * looks at every single item, which takes a long time for big selections.
+     */
+    void updateFileItemActionsItems();
+
     void updateFileAndEditActions();
     void updateViewActions();
     void updateGoActions();

@@ -212,6 +212,7 @@ DolphinMainWindow::DolphinMainWindow()
 
 #if KIO_VERSION >= QT_VERSION_CHECK(6, 24, 0)
     m_serviceMenuShortcutManager = new ServiceMenuShortcutManager(actionCollection(), this);
+    connect(m_serviceMenuShortcutManager, &ServiceMenuShortcutManager::aboutToTrigger, this, &DolphinMainWindow::updateFileItemActionsItems);
 #endif
     setupFileItemActions();
 
@@ -412,14 +413,6 @@ void DolphinMainWindow::slotEditableStateChanged(bool editable)
 void DolphinMainWindow::slotSelectionChanged(const KFileItemList &selection)
 {
     updateFileAndEditActions();
-
-    if (m_fileItemActions) {
-        if (selection.count() > 0) {
-            m_fileItemActions->setItemListProperties(KFileItemListProperties(selection));
-        } else {
-            m_fileItemActions->setItemListProperties(KFileItemListProperties(KFileItemList() << m_activeViewContainer->rootItem()));
-        }
-    }
 
     const int selectedUrlsCount = m_tabWidget->currentTabPage()->selectedItemsCount();
 
@@ -2656,6 +2649,16 @@ void DolphinMainWindow::setupFileItemActions()
 #if KIO_VERSION >= QT_VERSION_CHECK(6, 24, 0)
     m_serviceMenuShortcutManager->refresh(m_fileItemActions);
 #endif
+}
+
+void DolphinMainWindow::updateFileItemActionsItems()
+{
+    const DolphinView *view = m_activeViewContainer->view();
+    if (view->selectedItemsCount() > 0) {
+        m_fileItemActions->setItemListProperties(view->selectedItemsProperties());
+    } else {
+        m_fileItemActions->setItemListProperties(KFileItemListProperties(KFileItemList() << m_activeViewContainer->rootItem()));
+    }
 }
 
 void DolphinMainWindow::updateFileAndEditActions()

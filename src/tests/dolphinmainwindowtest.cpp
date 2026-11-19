@@ -35,6 +35,7 @@
 #include <KFileItem>
 #include <KProtocolManager>
 #include <KStandardAction>
+#include <kio_version.h>
 
 #include <QAccessible>
 #include <QApplication>
@@ -119,6 +120,7 @@ private Q_SLOTS:
     void testTheSelectionModeBarFollowsAViewOfAnotherMode();
     void testTheSecondViewOfASplitReportsARedirectionAsTheFirst();
     void testSelectedItemsCache();
+    void testServiceMenuShortcutUsesCurrentSelection();
     void cleanupTestCase();
 
 private:
@@ -2865,6 +2867,86 @@ void DolphinMainWindowTest::testSelectedItemsCache()
     QCOMPARE(view->selectedItemsCount(), view->selectedItems().count());
     QCOMPARE(view->selectedItemsProperties().items(), view->selectedItems());
     QVERIFY(!view->selectedItemsProperties().isFile() || !names(view->selectedItems()).contains("b"));
+}
+
+/**
+ * KFileItemActions is only told about the selection when a service menu action is about to run because of its
+ * shortcut, and no longer whenever the selection changes. Make sure that such an action runs on the current selection.
+ */
+void DolphinMainWindowTest::testServiceMenuShortcutUsesCurrentSelection()
+{
+#if KIO_VERSION < QT_VERSION_CHECK(6, 24, 0)
+    QSKIP("Shortcuts for service menu actions need KIO 6.24");
+#else
+    QScopedPointer<TestDir> testDir{new TestDir()};
+    testDir->createFiles({"a", "b", "c"});
+
+    // The service menu action runs a script that writes down what it was called with.
+    QTemporaryDir outputDir;
+    QVERIFY(outputDir.isValid());
+    const QString scriptPath = outputDir.filePath(QStringLiteral("script.sh"));
+    const QString resultPath = outputDir.filePath(QStringLiteral("result"));
+    {
+        QFile script(scriptPath);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(QStringLiteral("#!/bin/sh\nprintf '%s\\n' \"$@\" > '%1.tmp'\nmv '%1.tmp' '%1'\n").arg(resultPath).toUtf8());
+        script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    }
+
+    const QString serviceMenuDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/kio/servicemenus");
+    QVERIFY(QDir().mkpath(serviceMenuDir));
+    const QString serviceMenuPath = serviceMenuDir + QStringLiteral("/dolphinmainwindowtest.desktop");
+    const auto removeServiceMenu = qScopeGuard([&serviceMenuPath] {
+        QFile::remove(serviceMenuPath);
+    });
+    {
+        QFile serviceMenu(serviceMenuPath);
+        QVERIFY(serviceMenu.open(QIODevice::WriteOnly));
+        serviceMenu.write(QStringLiteral("[Desktop Entry]\n"
+                                         "Type=Service\n"
+                                         "MimeType=all/all;\n"
+                                         "Actions=dolphintest\n"
+                                         "\n"
+                                         "[Desktop Action dolphintest]\n"
+                                         "Name=Dolphin Test Action\n"
+                                         "Exec=%1 %F\n")
+                              .arg(scriptPath)
+                              .toUtf8());
+        serviceMenu.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    }
+
+    // The service menus are read when the window is created.
+    m_mainWindow.reset(new DolphinMainWindow());
+    QAction *serviceMenuAction = m_mainWindow->actionCollection()->action(QStringLiteral("servicemenu_dolphinmainwindowtest.desktop::dolphintest"));
+    QVERIFY(serviceMenuAction);
+    QCOMPARE(serviceMenuAction->text(), QStringLiteral("Dolphin Test Action"));
+
+    m_mainWindow->openDirectories({testDir->url()}, false);
+    m_mainWindow->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_mainWindow.data()));
+    DolphinView *view = m_mainWindow->activeViewContainer()->view();
+    QTRY_COMPARE(view->itemsCount(), 3);
+    KItemListSelectionManager *selectionManager = view->m_container->controller()->selectionManager();
+
+    const auto result = [&resultPath]() {
+        QFile file(resultPath);
+        if (!file.open(QIODevice::ReadOnly)) {
+            return QStringList();
+        }
+        return QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    };
+
+    selectionManager->setSelected(1, 2);
+    serviceMenuAction->trigger();
+    QTRY_COMPARE(result(), QStringList({view->m_model->fileItem(1).localPath(), view->m_model->fileItem(2).localPath()}));
+
+    // The selection changes and the action is triggered right away, before the view announced the change.
+    QVERIFY(QFile::remove(resultPath));
+    selectionManager->clearSelection();
+    selectionManager->setSelected(0, 1);
+    serviceMenuAction->trigger();
+    QTRY_COMPARE(result(), QStringList({view->m_model->fileItem(0).localPath()}));
+#endif
 }
 
 void DolphinMainWindowTest::cleanupTestCase()

@@ -24,7 +24,7 @@ static constexpr QLatin1String serviceMenuNamePrefix("servicemenu_");
 
 namespace
 {
-// Snapshots user-assigned shortcuts so they survive the takeAction/addAction
+// Snapshots user-assigned shortcuts so they survive the delete/addAction
 // cycle below: KActionCollection does not transfer shortcuts to replacement
 // actions (see addAction() docs), so without this every refresh (e.g. after
 // applying the context menu settings) would silently drop them from memory.
@@ -54,11 +54,10 @@ void ServiceMenuShortcutManager::refresh(KFileItemActions *fileItemActions)
     if (!fileItemActions) {
         return;
     }
-    // Uses takeAction() to remove without deleting. Actions are owned by KFileItemActions
-    // and are deleted when called createServiceMenuActions() or destroyed
     const auto keptShortcuts = takeActionShortcuts(m_actionCollection, m_actionNames);
+    // The registered actions are ours, see below. Deleting them removes them from the collection.
     for (const QString &name : std::as_const(m_actionNames)) {
-        m_actionCollection->takeAction(m_actionCollection->action(name));
+        delete m_actionCollection->action(name);
     }
     m_actionNames.clear();
 
@@ -69,9 +68,19 @@ void ServiceMenuShortcutManager::refresh(KFileItemActions *fileItemActions)
         const auto desktopAction = action->data().value<KDesktopFileAction>();
         const QString fileName = QFileInfo(desktopAction.desktopFilePath()).fileName();
         const QString name = serviceMenuNamePrefix + fileName + QLatin1String("::") + desktopAction.actionsKey();
-        m_category->addAction(name, action);
+
+        // The actions of KFileItemActions are not registered themselves: nothing could
+        // then run before KFileItemActions reacts to the trigger, and it has to be told
+        // what is selected first. The actions are owned by KFileItemActions and are
+        // deleted when createServiceMenuActions() is called again or when it is destroyed.
+        auto forwardingAction = new QAction(action->icon(), action->text(), this);
+        connect(forwardingAction, &QAction::triggered, action, [this, action]() {
+            Q_EMIT aboutToTrigger();
+            action->trigger();
+        });
+        m_category->addAction(name, forwardingAction);
         if (keptShortcuts.contains(name)) {
-            action->setShortcuts(keptShortcuts.value(name));
+            forwardingAction->setShortcuts(keptShortcuts.value(name));
         }
         m_actionNames.append(name);
     }
