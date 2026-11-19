@@ -9,6 +9,7 @@
 
 #include "dolphin_export.h"
 
+#include <QByteArray>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -30,6 +31,10 @@ public:
     QList<QUrl> cutItems() const;
 
 Q_SIGNALS:
+    /**
+     * Is emitted when other items are cut than before, i.e. when isCut()
+     * returns something else for at least one URL.
+     */
     void cutItemsChanged();
 
 protected:
@@ -41,7 +46,11 @@ private Q_SLOTS:
 private:
     KFileItemClipboard();
 
+    void setCutItems(const QSet<QUrl> &cutItems);
+
     QSet<QUrl> m_cutItems;
+    /// The clipboard data m_cutItems has been parsed from. Empty if nothing is cut.
+    QList<QByteArray> m_cutData;
 
     friend class KFileItemClipboardSingleton;
 };
