@@ -991,7 +991,6 @@ void DolphinViewActionHandler::slotSelectionChanged(const KFileItemList &selecti
     }
 
     if (basicActionsMenuText == QStringLiteral("NULL")) {
-        const KFileItemListProperties properties(selection);
         basicActionsMenuText = i18ncp("@action:inmenu menu with actions like copy, paste, rename. %1 is the amount of selected files/folders.",
                                       "Actions for One Selected Item",
                                       "Actions for %1 Selected Items",
