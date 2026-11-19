@@ -133,6 +133,13 @@ if(KF6KIO_VERSION VERSION_GREATER_EQUAL "6.24.0")
     ecm_add_test(servicemenushortcutmanagertest.cpp LINK_LIBRARIES dolphinprivate dolphinstatic Qt6::Test)
 endif()
 
+# HideFileItemActionTest
+ecm_add_test(hidefileitemactiontest.cpp testdir.cpp
+TEST_NAME hidefileitemactiontest
+LINK_LIBRARIES KF6::KIOWidgets Qt6::Test)
+target_compile_definitions(hidefileitemactiontest PRIVATE HIDEFILEITEMACTION_PLUGIN_PATH="$<TARGET_FILE:hidefileitemaction>")
+add_dependencies(hidefileitemactiontest hidefileitemaction)
+
 # Lint: forbid bare QTest::qWait() in test sources without an // UNAVOIDABLE: justification.
 # Every unavoidable delay must carry a comment explaining why no signal-based wait is possible.
 # Requires bash; not run on Windows.

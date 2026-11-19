@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
 #include <QTextStream>
 #include <QUrl>
 
@@ -50,17 +51,6 @@ static QStringList readHiddenFileEntries(const QString &hiddenPath)
     return entriesNames;
 }
 
-static bool fileAlreadyHidden(const KFileItem &item)
-{
-    QString fileName = item.name();
-    QString parentPath = QFileInfo(item.localPath()).absolutePath();
-    QString hiddenPath = QDir(parentPath).filePath(".hidden");
-
-    QStringList entriesNames = readHiddenFileEntries(hiddenPath);
-
-    return entriesNames.contains(fileName);
-}
-
 static void writeHiddenFileEntries(const QString &hiddenPath, const QStringList &entriesNames)
 {
     QFile writeHiddenFile(hiddenPath);
@@ -68,22 +58,6 @@ static void writeHiddenFileEntries(const QString &hiddenPath, const QStringList 
         QTextStream out(&writeHiddenFile);
         out << entriesNames.join("\n");
     }
-}
-
-static void writeFileToHidden(const QString &hiddenPath, const QString &fileName)
-{
-    QStringList entriesNames = readHiddenFileEntries(hiddenPath);
-    if (!entriesNames.contains(fileName)) {
-        entriesNames.append(fileName);
-        writeHiddenFileEntries(hiddenPath, entriesNames);
-    }
-}
-
-static void deleteFileFromHidden(const QString &hiddenPath, const QString &fileName)
-{
-    QStringList entriesNames = readHiddenFileEntries(hiddenPath);
-    entriesNames.removeAll(fileName);
-    writeHiddenFileEntries(hiddenPath, entriesNames);
 }
 
 QList<QAction *> HideFileItemAction::actions(const KFileItemListProperties &fileItemInfos, QWidget *parentWidget)
@@ -114,19 +88,27 @@ QList<QAction *> HideFileItemAction::actions(const KFileItemListProperties &file
     hideFolder->setIcon(QIcon::fromTheme("hide_table_row"));
     hideFolder->setEnabled(canWrite);
 
+    // The .hidden file is only read and written once for all selected items, and not once for every item.
     connect(hideFolder, &QAction::triggered, this, [selectedItems, hiddenFilePath, parentFilePath]() {
+        QStringList entriesNames = readHiddenFileEntries(hiddenFilePath);
+        QSet<QString> hiddenNames(entriesNames.cbegin(), entriesNames.cend());
+        const qsizetype hiddenCount = entriesNames.count();
         for (const KFileItem &item : selectedItems) {
-            if (item.name() == ".hidden") {
+            const QString fileName = item.name();
+            if (fileName == QLatin1String(".hidden") || hiddenNames.contains(fileName)) {
                 continue;
             }
-
-            QString fileName = item.name();
-            writeFileToHidden(hiddenFilePath, fileName);
+            hiddenNames.insert(fileName);
+            entriesNames.append(fileName);
+        }
+        if (entriesNames.count() == hiddenCount) {
+            return;
+        }
+        writeHiddenFileEntries(hiddenFilePath, entriesNames);
 
 #ifdef QT_DBUS_LIB
-            org::kde::KDirNotify::emitFilesChanged({QUrl::fromLocalFile(parentFilePath)});
+        org::kde::KDirNotify::emitFilesChanged({QUrl::fromLocalFile(parentFilePath)});
 #endif
-        }
     });
 
     QAction *unhideFolder = new QAction(i18nc("@action:inmenu", "Unhide"), parentWidget);
@@ -134,24 +116,33 @@ QList<QAction *> HideFileItemAction::actions(const KFileItemListProperties &file
     unhideFolder->setEnabled(canWrite);
 
     connect(unhideFolder, &QAction::triggered, this, [selectedItems, hiddenFilePath, parentFilePath]() {
+        QSet<QString> namesToUnhide;
         for (const KFileItem &item : selectedItems) {
-            if (item.name() == ".hidden") {
-                continue;
+            if (item.name() != QLatin1String(".hidden")) {
+                namesToUnhide.insert(item.name());
             }
-
-            QString fileName = item.name();
-            deleteFileFromHidden(hiddenFilePath, fileName);
+        }
+        if (namesToUnhide.isEmpty()) {
+            return;
+        }
+        QStringList entriesNames = readHiddenFileEntries(hiddenFilePath);
+        entriesNames.removeIf([&namesToUnhide](const QString &name) {
+            return namesToUnhide.contains(name);
+        });
+        writeHiddenFileEntries(hiddenFilePath, entriesNames);
 
 #ifdef QT_DBUS_LIB
-            org::kde::KDirNotify::emitFilesChanged({QUrl::fromLocalFile(parentFilePath)});
+        org::kde::KDirNotify::emitFilesChanged({QUrl::fromLocalFile(parentFilePath)});
 #endif
-        }
     });
 
+    // All selected items are in the same folder (see above), so there is only one .hidden file to look at.
+    const QStringList hiddenEntries = readHiddenFileEntries(hiddenFilePath);
+    const QSet<QString> hiddenNames(hiddenEntries.cbegin(), hiddenEntries.cend());
     bool anyFileHidden = false;
     bool anyFileVisible = false;
     for (const KFileItem &item : selectedItems) {
-        if (fileAlreadyHidden(item)) {
+        if (hiddenNames.contains(item.name())) {
             anyFileHidden = true;
         } else {
             anyFileVisible = true;
