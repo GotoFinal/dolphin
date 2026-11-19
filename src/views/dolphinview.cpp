@@ -56,7 +56,6 @@
 #include <KMessageDialog>
 #endif
 #include <KProtocolManager>
-#include <KUrlMimeData>
 
 #include <kwidgetsaddons_version.h>
 
@@ -1018,14 +1017,14 @@ void DolphinView::cutSelectedItemsToClipboard()
 {
     QMimeData *mimeData = selectionMimeData();
     KIO::setClipboardDataCut(mimeData, true);
-    KUrlMimeData::exportUrlsToPortal(mimeData);
+    DragAndDropHelper::exportUrlsToPortal(mimeData);
     QApplication::clipboard()->setMimeData(mimeData);
 }
 
 void DolphinView::copySelectedItemsToClipboard()
 {
     QMimeData *mimeData = selectionMimeData();
-    KUrlMimeData::exportUrlsToPortal(mimeData);
+    DragAndDropHelper::exportUrlsToPortal(mimeData);
     QApplication::clipboard()->setMimeData(mimeData);
 }
 

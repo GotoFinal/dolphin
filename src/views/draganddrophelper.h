@@ -87,6 +87,31 @@ public:
      */
     static void clearUrlListMatchesUrlCache();
 
+    /**
+     * The biggest number of URLs that exportUrlsToPortal() exports.
+     */
+    static constexpr int MaximumUrlCountForPortalExport = 1000;
+
+    /**
+     * @return True if \a mimeData has URLs and not more than MaximumUrlCountForPortalExport of them.
+     */
+    static bool isPortalExportSensible(const QMimeData *mimeData);
+
+    /**
+     * Makes the files \a mimeData refers to available to sandboxed applications that have no
+     * access to them otherwise, by exporting them through the XDG Documents Portal with
+     * KUrlMimeData::exportUrlsToPortal(). To be called for data that is about to be put
+     * into the clipboard or to be dragged.
+     *
+     * The export blocks: every single file is checked and opened, and the portal is called
+     * synchronously for every 16 of them. It is therefore skipped if isPortalExportSensible()
+     * says that there are too many. Everything else can still be done with such data, only a
+     * sandboxed application without access to the files will not be able to open them.
+     *
+     * @return True if the URLs were exported.
+     */
+    static bool exportUrlsToPortal(QMimeData *mimeData);
+
 private:
     /**
      * Stores the results of the expensive checks made in urlListMatchesUrl.

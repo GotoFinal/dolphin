@@ -9,6 +9,7 @@
 
 #include "folderspanel.h"
 #include "global.h"
+#include "views/draganddrophelper.h"
 
 #include <KConfigGroup>
 #include <KFileItemListProperties>
@@ -156,7 +157,7 @@ void TreeViewContextMenu::populateMimeData(QMimeData *mimeData, bool cut)
     bool dummy;
     mostLocalUrls.append(m_fileItem.mostLocalUrl(&dummy));
     KIO::setClipboardDataCut(mimeData, cut);
-    KUrlMimeData::exportUrlsToPortal(mimeData);
+    DragAndDropHelper::exportUrlsToPortal(mimeData);
     KUrlMimeData::setUrls(kdeUrls, mostLocalUrls, mimeData);
 }
 

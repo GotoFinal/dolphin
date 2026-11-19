@@ -9,6 +9,7 @@
 
 #include <KIO/DropJob>
 #include <KJobWidgets>
+#include <KUrlMimeData>
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -85,6 +86,20 @@ void DragAndDropHelper::updateDropAction(QDropEvent *event, const QUrl &destUrl)
 void DragAndDropHelper::clearUrlListMatchesUrlCache()
 {
     DragAndDropHelper::m_urlListMatchesUrlCache.clear();
+}
+
+bool DragAndDropHelper::isPortalExportSensible(const QMimeData *mimeData)
+{
+    const qsizetype urlCount = mimeData->urls().count();
+    return urlCount > 0 && urlCount <= MaximumUrlCountForPortalExport;
+}
+
+bool DragAndDropHelper::exportUrlsToPortal(QMimeData *mimeData)
+{
+    if (!isPortalExportSensible(mimeData)) {
+        return false;
+    }
+    return KUrlMimeData::exportUrlsToPortal(mimeData);
 }
 
 bool DragAndDropHelper::isArkDndMimeType(const QMimeData *mimeData)

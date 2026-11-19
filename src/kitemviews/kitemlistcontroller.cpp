@@ -17,7 +17,6 @@
 
 #include <KTwoFingerSwipe>
 #include <KTwoFingerTap>
-#include <KUrlMimeData>
 
 #include <QAccessible>
 #include <QApplication>
@@ -1477,7 +1476,7 @@ void KItemListController::startDragging()
     if (!data) {
         return;
     }
-    KUrlMimeData::exportUrlsToPortal(data);
+    DragAndDropHelper::exportUrlsToPortal(data);
 
     // The created drag object will be owned and deleted
     // by QApplication::activeWindow().

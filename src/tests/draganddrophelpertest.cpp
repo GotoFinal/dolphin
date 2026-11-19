@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <QMimeData>
 #include <QStandardPaths>
 #include <QTest>
 #include <views/draganddrophelper.h>
@@ -16,6 +17,7 @@ private Q_SLOTS:
     void initTestCase();
     void testUrlListMatchesUrl_data();
     void testUrlListMatchesUrl();
+    void testPortalExportLimit();
 };
 
 void DragAndDropHelperTest::initTestCase()
@@ -50,6 +52,27 @@ void DragAndDropHelperTest::testUrlListMatchesUrl()
     QFETCH(bool, expected);
 
     QCOMPARE(DragAndDropHelper::urlListMatchesUrl(urlList, url), expected);
+}
+
+void DragAndDropHelperTest::testPortalExportLimit()
+{
+    QMimeData mimeData;
+    QVERIFY(!DragAndDropHelper::isPortalExportSensible(&mimeData));
+    QVERIFY(!DragAndDropHelper::exportUrlsToPortal(&mimeData));
+
+    QList<QUrl> urls;
+    for (int i = 0; i < DragAndDropHelper::MaximumUrlCountForPortalExport; ++i) {
+        urls << QUrl::fromLocalFile(QStringLiteral("/draganddrophelpertest/%1").arg(i));
+    }
+    mimeData.setUrls(urls);
+    QVERIFY(DragAndDropHelper::isPortalExportSensible(&mimeData));
+
+    urls << QUrl::fromLocalFile(QStringLiteral("/draganddrophelpertest/one_too_many"));
+    mimeData.setUrls(urls);
+    QVERIFY(!DragAndDropHelper::isPortalExportSensible(&mimeData));
+    QVERIFY(!DragAndDropHelper::exportUrlsToPortal(&mimeData));
+    // The URLs themselves are never touched.
+    QCOMPARE(mimeData.urls(), urls);
 }
 
 QTEST_MAIN(DragAndDropHelperTest)
