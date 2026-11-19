@@ -214,9 +214,15 @@ void DolphinViewContainer::connectViewSignals()
     connect(m_view, &DolphinView::itemCountChanged, this, &DolphinViewContainer::delayedStatusBarUpdate);
     connect(m_view, &DolphinView::selectionChanged, this, &DolphinViewContainer::delayedStatusBarUpdate);
     connect(m_view, &DolphinView::selectionChanged, this, [this](const KFileItemList &selection) {
-        if (m_selectionModeBottomBar) {
-            m_selectionModeBottomBar->slotSelectionChanged(selection, m_view->url());
+        if (!m_selectionModeBottomBar) {
+            return;
         }
+        if (!m_view->selectionMode() && m_selectionModeBottomBar->contents() == SelectionMode::BottomBar::GeneralContents) {
+            // The bar is hidden and stays hidden, and it is brought up to date when selection mode is enabled again.
+            // Its general contents are the actions of a whole context menu for the selection, which is expensive to build.
+            return;
+        }
+        m_selectionModeBottomBar->slotSelectionChanged(selection, m_view->url());
     });
     connect(m_view, &DolphinView::errorMessage, this, &DolphinViewContainer::slotErrorMessageFromView);
     connect(m_view, &DolphinView::urlIsFileError, this, &DolphinViewContainer::slotUrlIsFileError);
